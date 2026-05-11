@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Olivetti Lens - Auditor V3.1</title>
+    <style>
+        :root {
+            --olivetti-red: #cc0000;
+            --glass-dark: rgba(20, 20, 20, 0.85);
+        }
+
+        body, html {
+            margin: 0; padding: 0;
+            width: 100%; height: 100%;
+            background: #000;
+            color: white; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            overflow: hidden;
+        }
+
+        .app-container {
+            display: flex;
+            width: 100vw; height: 100vh;
+        }
+
+        /* Fotocamera (Sinistra) */
+        #camera-section {
+            flex: 1.6;
+            position: relative;
+            background: #000;
+        }
+        video { width: 100%; height: 100%; object-fit: cover; }
+
+        /* Pannello Analisi (Destra - Stile v2.1) */
+        #analysis-panel {
+            flex: 1;
+            background: var(--glass-dark);
+            backdrop-filter: blur(15px);
+            -webkit-backdrop-filter: blur(15px);
+            display: flex;
+            flex-direction: column;
+            padding: 30px;
+            box-sizing: border-box;
+            border-left: 1px solid rgba(255,255,255,0.1);
+        }
+
+        /* Indicatore Originale v2.1 */
+        .gauge-wrapper {
+            position: relative;
+            width: 200px;
+            height: 100px;
+            margin: 0 auto 20px auto;
+        }
+        .gauge-base {
+            width: 200px; height: 100px;
+            background: rgba(255,255,255,0.1);
+            border-radius: 100px 100px 0 0;
+            position: relative;
+            border-bottom: 2px solid var(--olivetti-red);
+        }
+        .needle-v21 {
+            position: absolute;
+            bottom: 0; left: 50%;
+            width: 4px; height: 90px;
+            background: var(--olivetti-red);
+            transform-origin: bottom center;
+            transform: rotate(-90deg);
+            transition: transform 1.8s cubic-bezier(0.19, 1, 0.22, 1);
+            box-shadow: 0 0 10px rgba(204,0,0,0.5);
+            z-index: 5;
+        }
+
+        .score-text {
+            font-size: 38px;
+            font-weight: 800;
+            margin: 15px 0;
+            text-align: center;
+            letter-spacing: -1px;
+        }
+
+        /* Diagnosis Box */
+        .diagnosis-container {
+            flex-grow: 1;
+            background: rgba(255,255,255,0.05);
+            border-radius: 12px;
+            padding: 20px;
+            font-size: 16px;
+            line-height: 1.5;
+            margin-bottom: 20px;
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+
+        /* Bottone Stile Originale */
+        .btn-scan {
+            background: var(--olivetti-red);
+            color: white;
+            border: none;
+            padding: 20px;
+            border-radius: 50px;
+            font-size: 14px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        .btn-scan:active { transform: scale(0.95); background: #990000; }
+
+        /* Marcatori Bianchi Pulsanti e Cliccabili */
+        .marker {
+            position: absolute;
+            width: 24px; height: 24px;
+            background: rgba(255,255,255,0.2);
+            border: 2px solid white;
+            border-radius: 50%;
+            cursor: pointer;
+            z-index: 10;
+            display: flex; align-items: center; justify-content: center;
+            animation: pulseWhite 2s infinite ease-in-out;
+        }
+        .marker::after {
+            content: '';
+            width: 8px; height: 8px;
+            background: white; border-radius: 50%;
+        }
+
+        @keyframes pulseWhite {
+            0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(255,255,255,0.7); }
+            70% { transform: scale(1.2); box-shadow: 0 0 0 15px rgba(255,255,255,0); }
+            100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(255,255,255,0); }
+        }
+
+        /* Popup Label sui pallini */
+        .marker-label {
+            position: absolute;
+            top: -35px;
+            background: white;
+            color: black;
+            padding: 5px 12px;
+            border-radius: 4px;
+            font-size: 11px;
+            font-weight: bold;
+            white-space: nowrap;
+            display: none;
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body>
+
+<div class="app-container">
+    <div id="camera-section">
+        <video id="video" autoplay playsinline></video>
+        <div id="ar-canvas"></div>
+    </div>
+
+    <div id="analysis-panel">
+        <div class="gauge-wrapper">
+            <div class="gauge-base">
+                <div id="needle" class="needle-v21"></div>
+            </div>
+        </div>
+        
+        <div id="score" class="score-text">--%</div>
+
+        <div id="diagnosis" class="diagnosis-container">
+            <strong>SISTEMA PRONTO</strong><br>
+            Inquadra un ufficio o un'architettura per avviare l'Auditor Olivettiano.
+        </div>
+
+        <button class="btn-scan" onclick="runAuditor()">Analizza Ambiente</button>
+    </div>
+</div>
+
+<script>
+    const video = document.getElementById('video');
+    const needle = document.getElementById('needle');
+    const arCanvas = document.getElementById('ar-canvas');
+    const diagnosis = document.getElementById('diagnosis');
+
+    async function setup() {
+        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+        video.srcObject = stream;
+    }
+
+    function runAuditor() {
+        diagnosis.innerHTML = "SCANSIONE IN CORSO...<br>Analisi spettrometrica e spaziale...";
+        arCanvas.innerHTML = "";
+        
+        setTimeout(() => {
+            const score = Math.floor(Math.random() * 92) + 5;
+            const rotation = (score * 1.8) - 90;
+            needle.style.transform = `rotate(${rotation}deg)`;
+            document.getElementById('score').innerText = score + "%";
+
+            let desc = "";
+            let dataPoints = [];
+
+            if(score > 80) {
+                desc = "<strong>IDONEITÀ ECCELSA:</strong> Spazio armonico. Luce naturale e biofilia integrate correttamente. Riflette i valori della Comunità.";
+                dataPoints = ["Luce Naturale", "Verde", "Collaborazione"];
+            } else if(score > 40) {
+                desc = "<strong>IDONEITÀ SUFFICIENTE:</strong> Ambiente funzionale ma rigido. Necessita di una maggiore umanizzazione degli spazi.";
+                dataPoints = ["Ordine", "Luce Artificiale", "Burocrazia"];
+            } else {
+                desc = "<strong>SITO ALIENANTE:</strong> Rilevato disordine cognitivo e isolamento. Luce fredda e spazi confinati: non idoneo.";
+                dataPoints = ["Stress", "Disordine", "Isolamento"];
+            }
+
+            diagnosis.innerHTML = desc;
+
+            // Creazione Pallini Bianchi "Smart"
+            dataPoints.forEach(label => {
+                const markerContainer = document.createElement('div');
+                markerContainer.className = 'marker';
+                markerContainer.style.left = Math.random() * 70 + 10 + "%";
+                markerContainer.style.top = Math.random() * 70 + 10 + "%";
+
+                const popup = document.createElement('div');
+                popup.className = 'marker-label';
+                popup.innerText = label.toUpperCase();
+                
+                markerContainer.appendChild(popup);
+                
+                markerContainer.onclick = () => {
+                    popup.style.display = (popup.style.display === 'block') ? 'none' : 'block';
+                };
+
+                arCanvas.appendChild(markerContainer);
+            });
+
+        }, 1600);
+    }
+
+    setup();
+</script>
+
+</body>
+</html>
